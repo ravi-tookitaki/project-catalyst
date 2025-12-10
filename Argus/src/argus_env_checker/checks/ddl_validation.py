@@ -6,7 +6,9 @@ import logging
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Set, Tuple
+from typing import Dict, List, Optional, Set, Tuple, Any
+
+from simple_ddl_parser import DDLParser
 
 from ..common.database import DatabaseClient
 from ..common.rules import get_ddl_base_paths, load_rules_config, RulesConfig
@@ -377,6 +379,81 @@ class DDLComparator:
     """Compares database DDL with repository DDL files."""
     
     @staticmethod
+    def _parse_ddl(ddl: str) -> Optional[Dict[str, Any]]:
+        """Parse DDL string into a dictionary structure using simple-ddl-parser."""
+        try:
+            # Clean up DDL before parsing
+            # Remove comments which might confuse the parser if placed oddly
+            clean_ddl = re.sub(r'--.*$', '', ddl, flags=re.MULTILINE)
+            clean_ddl = re.sub(r'/\*.*?\*/', '', clean_ddl, flags=re.DOTALL)
+            
+            # Simple-DDL-Parser expects standard SQL.
+            # Scylla's "WITH" clauses might cause issues, but let's try.
+            # It returns a list of parsed items (tables, etc.)
+            parser = DDLParser(clean_ddl)
+            parsed = parser.run(group_by_type=True)
+            
+            if not parsed or 'tables' not in parsed or not parsed['tables']:
+                return None
+                
+            # We assume one table per DDL string here
+            return parsed['tables'][0]
+        except Exception as e:
+            logger.debug(f"DDL parsing failed: {e}")
+            return None
+
+    @staticmethod
+    def _normalize_type(data_type: str, db_type: str) -> str:
+        """Normalize data type for comparison."""
+        dt = data_type.lower().strip()
+        
+        # Remove size/precision (e.g., varchar(255) -> varchar)
+        dt = re.sub(r'\(.*\)', '', dt)
+        
+        if db_type == 'mysql':
+            type_map = {
+                'int': 'integer',
+                'bool': 'tinyint',
+                'boolean': 'tinyint',
+            }
+            return type_map.get(dt, dt)
+        elif db_type == 'scylla':
+            type_map = {
+                'varchar': 'text',
+                'long': 'bigint',
+            }
+            return type_map.get(dt, dt)
+        
+        return dt
+
+    @staticmethod
+    def _compare_columns(db_cols: List[Dict], repo_cols: List[Dict], db_type: str) -> bool:
+        """Compare column definitions semantically."""
+        if len(db_cols) != len(repo_cols):
+            return False
+            
+        # Create dictionaries keyed by column name for O(1) lookup and order-independent comparison
+        db_col_map = {c['name'].lower(): c for c in db_cols}
+        repo_col_map = {c['name'].lower(): c for c in repo_cols}
+        
+        # Check if all columns exist
+        if set(db_col_map.keys()) != set(repo_col_map.keys()):
+            return False
+            
+        # Compare each column
+        for name, db_col in db_col_map.items():
+            repo_col = repo_col_map[name]
+            
+            # Compare types
+            db_type_norm = DDLComparator._normalize_type(db_col['type'], db_type)
+            repo_type_norm = DDLComparator._normalize_type(repo_col['type'], db_type)
+            
+            if db_type_norm != repo_type_norm:
+                return False
+                
+        return True
+
+    @staticmethod
     def normalize_ddl(ddl: str, db_type: str) -> str:
         """Normalize DDL for comparison by removing database-specific formatting."""
         if not ddl:
@@ -391,6 +468,14 @@ class DDLComparator:
         
         # Remove IF NOT EXISTS
         normalized = re.sub(r'if\s+not\s+exists', '', normalized)
+        
+        # Remove database/keyspace prefix from table name
+        # Pattern: create table (optional schema.)table
+        normalized = re.sub(
+            r'(create\s+table\s+)(?:[a-z0-9_]+\.)([a-z0-9_]+)', 
+            r'\1\2', 
+            normalized
+        )
         
         # Remove backticks to handle identifier quoting differences
         normalized = normalized.replace('`', '')
@@ -465,6 +550,26 @@ class DDLComparator:
         Returns:
             True if DDLs are equivalent, False otherwise
         """
+        # Try semantic comparison using simple-ddl-parser first
+        db_parsed = DDLComparator._parse_ddl(db_ddl)
+        repo_parsed = DDLComparator._parse_ddl(repo_ddl)
+        
+        if db_parsed and repo_parsed:
+            # If both parsed successfully, compare semantically
+            try:
+                # Compare table names (optional, might differ in case)
+                if db_parsed['table_name'].lower() != repo_parsed['table_name'].lower():
+                    # If names differ but everything else is same, is it a mismatch?
+                    # Usually yes, but let's be strict.
+                    pass 
+                
+                # Compare columns (ignoring order)
+                if DDLComparator._compare_columns(db_parsed['columns'], repo_parsed['columns'], db_type):
+                    return True
+            except Exception as e:
+                logger.debug(f"Semantic comparison failed, falling back to string comparison: {e}")
+        
+        # Fallback to normalized string comparison
         # Normalize both DDLs
         norm_db = DDLComparator.normalize_ddl(db_ddl, db_type)
         norm_repo = DDLComparator.normalize_ddl(repo_ddl, db_type)

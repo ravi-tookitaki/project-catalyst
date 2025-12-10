@@ -41,6 +41,8 @@ schema:
       # AMLS
       - "be/sql/mysql"
       - "cm/internal"
+      - "cm/internal/aaa"
+      - "cm/internal/cm"
       # TDSS
       - "be/aaa/sql"
       - "be/tdss/sql"

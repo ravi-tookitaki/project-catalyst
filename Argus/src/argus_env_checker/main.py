@@ -26,7 +26,7 @@ from .integrations import (
     create_scylla_client_from_env,
     load_repository_configs_from_yaml,
 )
-from .checks import validate_ddl, DDLValidationResult, DDLDifference
+from .checks import validate_ddl, DDLValidationResult, DDLDifference, DDLComparator
 from .checks.seed_data_sql import scan_seed_data_in_repo
 from .common.rules import load_rules_config, get_ddl_base_paths
 
@@ -407,14 +407,33 @@ class ArgusWorkflow:
             self.logger.error(f"Failed to get cloned repositories: {e}")
             return []
     
-    def _log_ddl_diff(self, diff: DDLDifference) -> None:
-        """Log unified diff between database and repository DDL."""
+    def _log_ddl_diff(self, diff: DDLDifference, db_type: str = "mysql") -> None:
+        """Log unified diff between database and repository DDL.
+        
+        Args:
+            diff: The difference object containing DB and Repo DDLs.
+            db_type: Database type ('mysql' or 'scylla') for normalization.
+        """
         if not diff.db_ddl or not diff.repo_ddl:
             return
 
         try:
-            db_lines = diff.db_ddl.splitlines(keepends=True)
-            repo_lines = diff.repo_ddl.splitlines(keepends=True)
+            # Normalize DDLs to remove formatting noise (comments, casing, engine specs, etc.)
+            # This uses the same logic as comparison to ensure we show relevant diffs.
+            norm_db = DDLComparator.normalize_ddl(diff.db_ddl, db_type)
+            norm_repo = DDLComparator.normalize_ddl(diff.repo_ddl, db_type)
+            
+            # Re-format for readable line-by-line diff
+            # Split by commas and parens to create multi-line structure
+            def reformat_for_diff(ddl: str) -> List[str]:
+                # Add newlines after commas and opening parens, and before closing parens
+                formatted = ddl.replace(',', ',\n  ')
+                formatted = formatted.replace('(', '(\n  ')
+                formatted = formatted.replace(')', '\n)')
+                return formatted.splitlines(keepends=True)
+
+            db_lines = reformat_for_diff(norm_db)
+            repo_lines = reformat_for_diff(norm_repo)
             
             diff_lines = list(difflib.unified_diff(
                 db_lines, 
@@ -490,7 +509,7 @@ class ArgusWorkflow:
                         
                         # Log diff if it's a schema mismatch
                         if diff.difference_type == 'schema_mismatch':
-                            self._log_ddl_diff(diff)
+                            self._log_ddl_diff(diff, db_type="mysql")
                     
                     for error in validation_result.errors:
                         failure_msg = f"{description}: {error}"
@@ -552,7 +571,7 @@ class ArgusWorkflow:
                         
                         # Log diff if it's a schema mismatch
                         if diff.difference_type == 'schema_mismatch':
-                            self._log_ddl_diff(diff)
+                            self._log_ddl_diff(diff, db_type="scylla")
                     
                     for error in validation_result.errors:
                         failure_msg = f"Scylla: {error}"

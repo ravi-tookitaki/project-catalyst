@@ -7,9 +7,8 @@ repos:
   - name: tdss
     url: https://github.com/tookitaki/product-dss.git
     paths:
-      ddl_mysql: database/mysql/schema
-      ddl_scylla: database/scylla/schema
-      seed_data: database/seed
+      ddl_mysql: be/aaa/sql/ddl
+      seed_data: /be/aaa/sql/dml
       configs: config
 
   # AMLS Repository
