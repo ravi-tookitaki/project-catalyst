@@ -1,0 +1,40 @@
+# Repository sources to clone for validation
+# Configure your specific repositories here (name, url, optional env_types, and paths)
+# Same GitHub token will be used across all environments (configured in master.env)
+
+repos:
+  # TDSS Repository
+  - name: tdss
+    url: https://github.com/tookitaki/product-dss.git
+    paths:
+      ddl_mysql: database/mysql/schema
+      ddl_scylla: database/scylla/schema
+      seed_data: database/seed
+      configs: config
+
+  # AMLS Repository
+  - name: amls
+    url: https://github.com/tookitaki/product-amls.git
+    paths:
+      ddl_mysql: be/sql/mysql
+      ddl_scylla: be/sql/scylladb
+      seed_data: db/seed
+      configs: config
+
+  # Helm Charts Repository (dev-type environments)
+  # For dev-type environments (dev, staging, perf, etc.), use dev-helm-charts
+  - name: helm-charts
+    url: https://github.com/tookitaki/tt-helm-charts.git
+    paths:
+      configs: charts
+      helm_values: values
+    env_types: [dev]  # Only clone for dev-type environments
+
+  # Helm Charts Repository (prod-type environments)
+  # For prod-type environments (client productions), use prod-helm-charts
+  - name: helm-charts-prod
+    url: https://github.com/tookitaki/tt-prod-helm-charts.git
+    paths:
+      configs: charts
+      helm_values: values
+    env_types: [prod]  # Only clone for prod-type environments

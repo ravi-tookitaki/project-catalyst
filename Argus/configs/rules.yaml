@@ -1,0 +1,79 @@
+# Validation rules for env and config files
+
+env:
+    required_keys:
+      - ENV_NAME
+      - RELEASE_BRANCH
+      - GITHUB_TOKEN
+      - MYSQL_HOST
+      - MYSQL_PORT
+      - MYSQL_USER
+      - MYSQL_PASSWORD
+      - MYSQL_DATABASE
+      - SCYLLA_CONTACT_POINTS
+      - SCYLLA_PORT
+      - SCYLLA_USERNAME
+      - SCYLLA_PASSWORD
+      - SCYLLA_KEYSPACE
+
+    formats:
+      ENV_NAME: "^(dev|stage|prod)$"
+      RELEASE_BRANCH: '^v?[0-9]+\.[0-9]+\.[0-9]+.*$'
+
+    invariants:
+      - when: ENV_NAME == 'prod'
+        must:
+          - MYSQL_USER != 'root'
+          - SCYLLA_USERNAME != 'cassandra'
+
+configs:
+  # YAML config keys expected within repo config files
+  # Path hints are derived from `configs.repos.yaml > repos[].paths.configs`
+  per_service_required_keys:
+    - app.name
+    - app.version
+    - db.mysql.host
+    - db.scylla.contact_points
+
+schema:
+  ddl_base_paths:
+    mysql:
+      # AMLS
+      - "be/sql/mysql"
+      - "cm/internal"
+      # TDSS
+      - "be/aaa/sql"
+      - "be/tdss/sql"
+
+    scylla:
+      # AMLS
+      - "be/sql/scylladb"
+  
+  # Optional: table whitelist/blacklist
+  mysql:
+    include: []
+    exclude: []
+  scylla:
+    include: []
+    exclude: []
+
+seed_data:
+  # Define canonical seed data files relative to repo root
+  # E.g., service-a/db/seed/users.csv must match the target DB table `users`
+  mappings:
+    - table: users
+      file: db/seed/users.csv
+      key_columns: [id]
+
+spark_params:
+  required_tables:
+    - pipeline_params
+  required_keys:
+    - pipeline_name
+    - param_key
+    - param_value
+  common_keys:
+    - mysql_user
+    - mysql_password
+    - scylla_username
+    - scylla_password
