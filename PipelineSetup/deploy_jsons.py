@@ -26,48 +26,49 @@ EXCLUDE_DIR_NAMES = {"incremental"}
 EXCLUDE_NAME_CONTAINS = {"migration"}
 
 # Suffix we need to append to `basicDetails.name`
-NAME_SUFFIX = "Jun 26"
+NAME_SUFFIX = " 6.3.3-drop2-0-v2"
 
 # Replacement value for the top-level `param` key in each JSON file
 PARAM_REPLACEMENT = {
     "connectorHiveSchema": "tt_dev_performance_hive_db_v5_1mcust",
-    "connectorHiveThriftUri": "thrift://hive-metastore.performance.svc.cluster.local:9083",
+    "connectorHiveThriftUri": "thrift://hive-metastore.keycloak-qa.svc.cluster.local:9083",
     "connectorHbaseSchema": "connector_Hbase_Schema",
     "connectorHbaseUri": "connector_HbaseUri",
     "connectorActiveMqSrcUri": "connector_ActiveMqSrcUri",
     "connectorKafkaSrcUri": "connector_Kafka_Src_Uri",
     "connectorKafkaTopic": "connector_Kafka_Topic",
-    "connectorScyllaDbSchema": "tt_dev_performance_scylla_db",
+    "connectorScyllaDbSchema": "tt_dev_performance_scylla_mig_test_db",
     "connectorScyllaDbUri": "20.0.160.160,20.0.164.217,20.0.174.95",
-    "connectorMysqlUri": "jdbc:mysql://tt-dev-common-db-master-v1.csey8gyuoie6.ap-south-1.rds.amazonaws.com:3306/tt_dev_performance_amls_db?nullNamePatternMatchesAll=true&enabledTLSProtocols=TLSv1.2",
+    "connectorMysqlUri": "jdbc:mysql://tt-dev-common-db-master-v1.csey8gyuoie6.ap-south-1.rds.amazonaws.com:3306/tt_dev_performance_amls_mig_test_db?nullNamePatternMatchesAll=true&enabledTLSProtocols=TLSv1.2",
     "connectorMysqlUsername": "tt_dev_performance_amls_db_admin",
-    "connectorMysqlPassword": "bFY4MWI4UFV2SmFQRUBlS2g0OEdhbVVp",
-    "connectorMysqlDatabase": "tt_dev_performance_amls_db",
+    "connectorMysqlPassword": "<DB_PASSWORD>",
+    "connectorMysqlDatabase": "tt_dev_performance_amls_mig_test_db",
     "connectorMysqlAuthenticationType": "Basic",
     "persisterHbaseNamespace": "persister_Hbase_Namespace",
     "persisterHbaseUri": "persister_Hbase_Uri",
     "persisterHiveNamespace": "tt_dev_performance_hive_db_v5_1mcust",
-    "persisterHiveUri": "thrift://hive-metastore.performance.svc.cluster.local:9083",
+    "persisterHiveUri": "thrift://hive-metastore.keycloak-qa.svc.cluster.local:9083",
     "persisterActiveMqSrcUri": "persister_ActiveMqSrcUri",
     "persisterKafkaSrcUri": "20.0.199.12:9093,20.0.198.90:9093,20.0.194.187:9093",
     "persisterKafkaTopic": "persister_Kafka_Topic",
-    "kafkaTruststoreLocation": "/opt/ssl/20-0-199-12-kafka.truststore.jks",
-    "kafkaTruststorePassword": "eksdev123",
-    "kafkaKeystoreLocation": "/opt/ssl/20-0-199-12-kafka.truststore.jks",
-    "kafkaKeystorePassword": "eksdev123",
-    "kafkaSSLKeyPassword": "eksdev123",
-    "persisterMysqlUri": "jdbc:mysql://tt-dev-common-db-master-v1.csey8gyuoie6.ap-south-1.rds.amazonaws.com:3306/tt_dev_performance_amls_db?nullNamePatternMatchesAll=true&enabledTLSProtocols=TLSv1.2",
+    "kafkaTruststoreLocation": "/etc/kafka-certs/truststore.jks",
+    "kafkaTruststorePassword": "<KAFKA_SSL_PASSWORD>",
+    "kafkaKeystoreLocation": "/etc/kafka-certs/keystore.jks",
+    "kafkaKeystorePassword": "<KAFKA_SSL_PASSWORD>",
+    "kafkaSSLKeyPassword": "<KAFKA_SSL_PASSWORD>",
+    "persisterMysqlUri": "jdbc:mysql://tt-dev-common-db-master-v1.csey8gyuoie6.ap-south-1.rds.amazonaws.com:3306/tt_dev_performance_amls_mig_test_db?nullNamePatternMatchesAll=true&enabledTLSProtocols=TLSv1.2",
     "persisterMysqlUsername": "tt_dev_performance_amls_db_admin",
-    "persisterMysqlPassword": "bFY4MWI4UFV2SmFQRUBlS2g0OEdhbVVp",
-    "persisterMysqlDatabase": "tt_dev_performance_amls_db",
+    "persisterMysqlPassword": "<DB_PASSWORD>",
+    "persisterMysqlDatabase": "tt_dev_performance_amls_mig_test_db",
     "persisterMysqlAuthenticationType": "Basic",
-    "persisterScyllaDbSchema": "tt_dev_performance_scylla_db",
+    "persisterScyllaDbSchema": "tt_dev_performance_scylla_mig_test_db",
     "persisterScyllaDbUri": "20.0.160.160,20.0.164.217,20.0.174.95",
-    "suffixJobName": "6.2.0rc9"
+    "suffixJobName": "6.3.3-drop2-0-v2"
 }
 
-TDSS_IMPORT_URL = "https://performance-tdss-api.tookitaki.dev/v1/pipeline/import/1"
-AUTH_TOKEN = "08d8fd16-00de-45d5-97fa-5cd577713ea0"
+
+TDSS_IMPORT_URL = "https://keycloak-qa-tdss-api.tookitaki.dev/v1/pipeline/import/1"
+AUTH_TOKEN = "Bearer <YOUR_TOKEN_HERE>"  # Get from browser after logging into TDSS
 
 # ---------------------------------------------------------------------------
 # NOTHING BELOW HERE NORMALLY NEEDS CHANGING
@@ -102,7 +103,7 @@ def import_pipeline(file_path: pathlib.Path, preview: bool = False) -> None:
     data["param"] = PARAM_REPLACEMENT
 
     headers = {
-        "Authorization": f"Token {AUTH_TOKEN}",
+        "Authorization": AUTH_TOKEN,
         "Content-Type": "application/json",
     }
 
@@ -149,7 +150,7 @@ def main(limit: Optional[int] = None, preview: bool = False, verbose: bool = Fal
             import_pipeline(p, preview=preview or verbose)
         return
 
-    pipelines_root = repo_root / "pipelines"
+    pipelines_root = pathlib.Path("/Users/ravi/tookitaki/product-amls/be/pipelines")
     processed = 0
     for module in TARGET_MODULES:
         module_dir = pipelines_root / module
